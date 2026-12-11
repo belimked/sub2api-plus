@@ -100,6 +100,44 @@ as account identity:
 | `request-id` (Anthropic response) | Issued by Anthropic |
 | `X-Request-ID` (gateway correlation) | A valid inbound value, otherwise a new random UUID |
 
+### LAN device ID (Anthropic API key accounts)
+
+This is the only path where a gateway-derived device ID enters an API key
+account's request, and it is limited to Anthropic API key accounts with
+`extra.lan_device_id_enabled: true` (account editor → *LAN device ID*; off by
+default, ignored for every other platform and account type). It changes only
+`metadata.user_id`; the User-Agent/client identifier/version triple, OAuth and
+setup-token devices, and Codex identity are unchanged.
+
+- **Signal.** The trusted LAN gateway chain sends `X-LAN-Client-MAC`
+  (`xx:xx:xx:xx:xx:xx`, lowercase hex, colon-separated). A global ingress
+  middleware removes the header from every request, so no forwarding path or
+  account type can send it upstream. Only a single, well-formed value is kept
+  on the request context; missing, repeated, uppercase, malformed, all-zero and
+  broadcast values are ignored. The value is never used for authentication or
+  routing. The gateway does not verify the LAN gateway token: the front proxy
+  must pass the header only for authenticated LAN gateway requests and clear it
+  otherwise.
+- **When it applies.** On `/v1/messages`, `count_tokens` (normal and
+  auto-passthrough builders) and the Chat Completions/Responses → Claude
+  adapters, after audit and account selection, when the account is enabled, a
+  valid MAC exists and the body has no `metadata.user_id` accepted by the
+  `metadata.user_id` parser. A valid client `metadata.user_id` is never
+  changed. Without a valid MAC nothing is injected and the client IP is not a
+  fallback. A non-object `metadata` is left unchanged.
+- **Value.** `device_id = hex(HMAC-SHA256(secret, "lan-mac:" + mac))` (64
+  lowercase hex), `account_uuid` is empty, and `session_id` is a UUID derived
+  from SHA-256 of `lan-session::<device_id>::<first user message text>`, so it
+  stays stable while a conversation grows and across failover between enabled
+  accounts. The format follows the account's effective Claude Code version
+  (JSON for 2.1.78 and later, legacy otherwise). An inbound
+  `X-Claude-Code-Session-Id` is rewritten to the injected `session_id`.
+- **Secret.** Generated on first start (32 random bytes, hex) and persisted in
+  `security_secrets` under `lan_device_id_secret`, so device IDs survive
+  restarts and match across instances. It has no YAML/environment binding and
+  is not returned by any API or shown in the UI. Deleting the row rotates every
+  LAN device ID on the next start. No schema migration is required.
+
 ## Selection and persistence
 
 For non-Codex identities, selection is:

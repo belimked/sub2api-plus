@@ -76,6 +76,9 @@ PROTECTED_FRAGMENTS = {
         "Version-only updates preserve source, client family, identifier, OS, architecture, terminal, and SDK fingerprint",
         "New types/paths, version/dependency upgrades, and upstream merges must preserve this contract and pass source/default, header/body, transport-path, signing, failover, and fingerprint regressions; synchronize owning docs and tests before merge",
         "Do not weaken identity rules or checks to accommodate upstream behavior",
+        "Anthropic API Key accounts with LAN device injection enabled",
+        "only when the request lacks a valid metadata.user_id",
+        "no other account type, path, or inbound header may derive device identity",
     ),
     "Codex Identity": (
         "credentials.user_agent > valid global openai_codex_user_agent > compiled default",

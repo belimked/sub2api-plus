@@ -86,6 +86,11 @@ change updates this reference, the validator, its tests, and the linked source:
   source/default, header/body, transport-path, signing, failover and fingerprint
   regressions with synchronized owning documentation and tests. Identity rules
   and checks must not be weakened to accommodate upstream behavior.
+- The only device-identity exception is LAN device injection: an Anthropic API
+  Key account with it enabled may derive the `metadata.user_id` device ID from
+  the trusted, ingress-stripped LAN MAC, and only when the request lacks a valid
+  `metadata.user_id`. It never changes the trusted triple; no other account
+  type, path or inbound header may derive device identity.
 
 Also preserve the rule that cross-cutting OpenSpec plans stay local and
 untracked while durable behavior is committed to its owning documentation and

@@ -814,6 +814,9 @@ export default {
         apiKeyPassthrough: '自动透传（仅替换认证）',
         apiKeyPassthroughDesc:
           '仅对 Anthropic API Key 生效。开启后，messages/count_tokens 请求将透传上游并仅替换认证，保留计费/并发/审计及必要安全过滤；关闭即可回滚到现有兼容链路。',
+        lanDeviceId: '局域网设备 ID',
+        lanDeviceIdDesc:
+          '仅对 Anthropic API Key 生效。请求没有合法 metadata.user_id 时，按受信局域网客户端 MAC 派生稳定的 Claude Code 设备 ID 并补全 metadata.user_id；没有合法 MAC 的请求和 Claude Code 客户端保持不变。',
         apiKeyAuthScheme: '上游认证方式',
         apiKeyAuthSchemeDesc: '选择转发到 Anthropic-compatible 上游时使用的 API Key 认证头。Ollama Cloud 使用 Authorization: Bearer。',
         apiKeyAuthSchemeXApiKey: 'x-api-key',

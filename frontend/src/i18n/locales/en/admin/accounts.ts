@@ -736,6 +736,9 @@ export default {
         apiKeyPassthrough: 'Auto passthrough (auth only)',
         apiKeyPassthroughDesc:
           'Only applies to Anthropic API Key accounts. When enabled, messages/count_tokens are forwarded in passthrough mode with auth replacement only, while billing/concurrency/audit and safety filtering are preserved. Disable to roll back immediately.',
+        lanDeviceId: 'LAN device ID',
+        lanDeviceIdDesc:
+          'Only applies to Anthropic API Key accounts. When a request has no valid metadata.user_id, derive a stable Claude Code device ID from the trusted LAN client MAC and fill in metadata.user_id. Requests without a valid MAC and Claude Code clients are unchanged.',
         apiKeyAuthScheme: 'Upstream auth scheme',
         apiKeyAuthSchemeDesc: 'Choose the API key auth header used when forwarding to an Anthropic-compatible upstream. Ollama Cloud uses Authorization: Bearer.',
         apiKeyAuthSchemeXApiKey: 'x-api-key',

@@ -18,6 +18,7 @@ import (
 
 const (
 	securitySecretKeyJWT        = "jwt_secret"
+	securitySecretKeyLANDevice  = "lan_device_id_secret"
 	securitySecretReadRetryMax  = 5
 	securitySecretReadRetryWait = 10 * time.Millisecond
 )
@@ -31,7 +32,21 @@ func ensureBootstrapSecrets(ctx context.Context, client *ent.Client, cfg *config
 	if cfg == nil {
 		return fmt.Errorf("nil config")
 	}
+	if err := ensureJWTSecret(ctx, client, cfg); err != nil {
+		return err
+	}
 
+	// The LAN device ID HMAC key is never configured or exposed; persisting it
+	// keeps derived device IDs stable across restarts and instances.
+	lanSecret, _, err := getOrCreateGeneratedSecuritySecret(ctx, client, securitySecretKeyLANDevice, 32)
+	if err != nil {
+		return fmt.Errorf("ensure lan device id secret: %w", err)
+	}
+	cfg.Gateway.LANDeviceIDSecret = lanSecret
+	return nil
+}
+
+func ensureJWTSecret(ctx context.Context, client *ent.Client, cfg *config.Config) error {
 	cfg.JWT.Secret = strings.TrimSpace(cfg.JWT.Secret)
 	if cfg.JWT.Secret != "" {
 		storedSecret, err := createSecuritySecretIfAbsent(ctx, client, securitySecretKeyJWT, cfg.JWT.Secret)

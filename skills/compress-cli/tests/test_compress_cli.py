@@ -189,6 +189,18 @@ class CompressCliTest(unittest.TestCase):
                 "Do not weaken identity rules or checks to accommodate upstream behavior",
                 "Disable failing identity checks during upstream merges",
             ),
+            (
+                "Anthropic API Key accounts with LAN device injection enabled",
+                "Any API Key account",
+            ),
+            (
+                "only when the request lacks a valid metadata.user_id",
+                "for every request",
+            ),
+            (
+                "no other account type, path, or inbound header may derive device identity",
+                "other paths may also derive device identity",
+            ),
         )
         for original, replacement in regressions:
             with self.subTest(regression=original):
