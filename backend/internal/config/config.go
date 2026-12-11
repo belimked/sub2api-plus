@@ -1096,6 +1096,11 @@ type GatewayConfig struct {
 	// API-key 账号在客户端未提供 anthropic-beta 时，是否按需自动补齐（默认关闭以保持兼容）
 	InjectBetaForAPIKey bool `mapstructure:"inject_beta_for_apikey"`
 
+	// LANDeviceIDSecret is the HMAC key for LAN device IDs. It is not configurable:
+	// startup loads or generates it in security_secrets (key lan_device_id_secret)
+	// so device IDs stay stable across restarts and instances.
+	LANDeviceIDSecret string `mapstructure:"-" yaml:"-" json:"-"`
+
 	// 是否允许对部分 400 错误触发 failover（默认关闭以避免改变语义）
 	FailoverOn400 bool `mapstructure:"failover_on_400"`
 

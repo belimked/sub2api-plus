@@ -979,6 +979,48 @@ describe('EditAccountModal', () => {
     expect(updateAccountMock.mock.calls[0]?.[1]?.extra).not.toHaveProperty('images_url_to_b64_json')
   })
 
+  it('writes and removes lan_device_id_enabled for Anthropic API key accounts', async () => {
+    const account = {
+      ...buildAccount(),
+      name: 'Anthropic Key',
+      platform: 'anthropic',
+      credentials: { api_key: 'sk-ant-test', base_url: 'https://api.anthropic.com' },
+      extra: {}
+    } as any
+    updateAccountMock.mockReset().mockResolvedValue(account)
+    checkMixedChannelRiskMock.mockReset().mockResolvedValue({ has_risk: false })
+
+    const enabled = mountModal(account)
+    const enableToggle = enabled.get('[data-testid="lan-device-id-toggle"]')
+    expect(enableToggle.attributes('aria-checked')).toBe('false')
+    await enableToggle.trigger('click')
+    await enabled.get('form#edit-account-form').trigger('submit.prevent')
+    await vi.waitFor(() => expect(updateAccountMock).toHaveBeenCalledTimes(1))
+    expect(updateAccountMock.mock.calls[0]?.[1]?.extra?.lan_device_id_enabled).toBe(true)
+    enabled.unmount()
+
+    updateAccountMock.mockClear()
+    account.extra = { lan_device_id_enabled: true }
+    const disabled = mountModal(account)
+    const disableToggle = disabled.get('[data-testid="lan-device-id-toggle"]')
+    expect(disableToggle.attributes('aria-checked')).toBe('true')
+    await disableToggle.trigger('click')
+    await disabled.get('form#edit-account-form').trigger('submit.prevent')
+    await vi.waitFor(() => expect(updateAccountMock).toHaveBeenCalledTimes(1))
+    expect(updateAccountMock.mock.calls[0]?.[1]?.extra).not.toHaveProperty('lan_device_id_enabled')
+  })
+
+  it('shows the LAN device ID toggle only for Anthropic API key accounts', () => {
+    expect(mountModal(buildAccount()).find('[data-testid="lan-device-id-toggle"]').exists()).toBe(false)
+    const oauth = {
+      ...buildAccount(),
+      platform: 'anthropic',
+      type: 'oauth',
+      credentials: { access_token: 'token' }
+    } as any
+    expect(mountModal(oauth).find('[data-testid="lan-device-id-toggle"]').exists()).toBe(false)
+  })
+
   it('hides the Codex namespace flatten toggle for non-OAuth OpenAI accounts', async () => {
     const account = buildAccount()
     const wrapper = mountModal(account)

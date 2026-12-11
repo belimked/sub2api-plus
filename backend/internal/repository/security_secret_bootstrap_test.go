@@ -88,6 +88,35 @@ func TestEnsureBootstrapSecretsRejectInvalidStoredSecret(t *testing.T) {
 	require.Contains(t, err.Error(), "at least 32 bytes")
 }
 
+func TestEnsureBootstrapSecretsPersistsStableLANDeviceSecret(t *testing.T) {
+	client := newSecuritySecretTestClient(t)
+
+	// Both a generated and a configured JWT secret still bootstrap the LAN key.
+	first := &config.Config{JWT: config.JWTConfig{Secret: "configured-jwt-secret-32bytes-long!!"}}
+	require.NoError(t, ensureBootstrapSecrets(context.Background(), client, first))
+	require.GreaterOrEqual(t, len(first.Gateway.LANDeviceIDSecret), 64)
+
+	stored, err := client.SecuritySecret.Query().Where(securitysecret.KeyEQ(securitySecretKeyLANDevice)).Only(context.Background())
+	require.NoError(t, err)
+	require.Equal(t, first.Gateway.LANDeviceIDSecret, stored.Value)
+
+	// A restart reuses the persisted key, so derived device IDs stay stable.
+	restart := &config.Config{}
+	require.NoError(t, ensureBootstrapSecrets(context.Background(), client, restart))
+	require.Equal(t, first.Gateway.LANDeviceIDSecret, restart.Gateway.LANDeviceIDSecret)
+	require.NotEqual(t, restart.JWT.Secret, restart.Gateway.LANDeviceIDSecret)
+}
+
+func TestEnsureBootstrapSecretsRejectInvalidStoredLANDeviceSecret(t *testing.T) {
+	client := newSecuritySecretTestClient(t)
+	_, err := client.SecuritySecret.Create().SetKey(securitySecretKeyLANDevice).SetValue("too-short").Save(context.Background())
+	require.NoError(t, err)
+
+	err = ensureBootstrapSecrets(context.Background(), client, &config.Config{})
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "lan device id secret")
+}
+
 func TestEnsureBootstrapSecretsPersistConfiguredJWTSecret(t *testing.T) {
 	client := newSecuritySecretTestClient(t)
 	cfg := &config.Config{
