@@ -14,6 +14,7 @@ import (
 	"github.com/LuckyKuang/sub2api-plus/internal/federation"
 
 	"entgo.io/ent/dialect"
+	entsql "entgo.io/ent/dialect/sql"
 )
 
 // purgeInterval bounds how often the delivered-row purge runs; the poll loop
@@ -60,11 +61,11 @@ func (p *pusher) runOnce(ctx context.Context) error {
 	return nil
 }
 
-// purgeDeliveredIfDue deletes delivered rows whose last update is older than
-// cfg.DeliveredRetention, at most once per purgeInterval. Only "delivered"
-// rows are removed: "failed" rows stay for manual review, and pending /
-// in_flight rows are still owed to the overseas side. A purge error is
-// logged and retried on the next interval; it never blocks delivery.
+// purgeDeliveredIfDue deletes delivered and superseded rows whose last update
+// is older than cfg.DeliveredRetention, at most once per purgeInterval. Only
+// those finished rows are removed: "failed" rows stay for manual review, and
+// pending / in_flight rows are still owed to the overseas side. A purge error
+// is logged and retried on the next interval; it never blocks delivery.
 func (p *pusher) purgeDeliveredIfDue(ctx context.Context, now time.Time) {
 	if p.cfg.DeliveredRetention <= 0 || now.Sub(p.lastPurge) < purgeInterval {
 		return
@@ -72,7 +73,7 @@ func (p *pusher) purgeDeliveredIfDue(ctx context.Context, now time.Time) {
 	p.lastPurge = now
 	n, err := p.db.FederationOutbox.Delete().
 		Where(
-			federationoutbox.StatusEQ("delivered"),
+			federationoutbox.StatusIn("delivered", "superseded"),
 			federationoutbox.UpdatedAtLT(now.Add(-p.cfg.DeliveredRetention)),
 		).
 		Exec(ctx)
@@ -85,14 +86,57 @@ func (p *pusher) purgeDeliveredIfDue(ctx context.Context, now time.Time) {
 	}
 }
 
-// claimBatch locks up to cfg.BatchSize eligible rows (pending, or an
-// in_flight row left behind by a crashed run whose retry time has passed)
-// and flips them to in_flight in the same transaction, so two pusher
-// instances running concurrently never deliver the same row twice.
+// supersedeStaleSnapshots retires every undelivered balance.snapshot that has
+// a newer one for the same user. A snapshot carries the absolute balance, so
+// only the newest matters: without this, every billed request costs its own
+// cross-border delivery and one busy user delays everyone else's top-up. It
+// also keeps an old snapshot waiting out a retry backoff from overwriting a
+// newer balance that was already delivered. A newer "failed" row does not
+// count, because it will never be delivered. user.upsert rows are untouched.
+func supersedeStaleSnapshots(ctx context.Context, tx *dbent.Tx) (int, error) {
+	return tx.FederationOutbox.Update().
+		Where(
+			federationoutbox.StatusIn("pending", "in_flight"),
+			federationoutbox.EventTypeEQ("balance.snapshot"),
+			func(s *entsql.Selector) {
+				newer := entsql.Table(federationoutbox.Table).As("newer")
+				s.Where(entsql.Exists(
+					entsql.Dialect(s.Dialect()).
+						Select(newer.C(federationoutbox.FieldID)).
+						From(newer).
+						Where(entsql.And(
+							entsql.ColumnsGT(newer.C(federationoutbox.FieldID), s.C(federationoutbox.FieldID)),
+							entsql.ColumnsEQ(newer.C(federationoutbox.FieldAggregateType), s.C(federationoutbox.FieldAggregateType)),
+							entsql.ColumnsEQ(newer.C(federationoutbox.FieldAggregateID), s.C(federationoutbox.FieldAggregateID)),
+							entsql.EQ(newer.C(federationoutbox.FieldEventType), "balance.snapshot"),
+							entsql.NEQ(newer.C(federationoutbox.FieldStatus), "failed"),
+						)),
+				))
+			},
+		).
+		SetStatus("superseded").
+		ClearNextRetryAt().
+		Save(ctx)
+}
+
+// claimBatch first retires superseded balance snapshots, then locks up to
+// cfg.BatchSize eligible rows (pending, or an in_flight row left behind by a
+// crashed run whose retry time has passed) and flips them to in_flight in the
+// same transaction, so two pusher instances running concurrently never
+// deliver the same row twice.
 func (p *pusher) claimBatch(ctx context.Context) ([]*dbent.FederationOutbox, error) {
 	tx, err := p.db.Tx(ctx)
 	if err != nil {
 		return nil, err
+	}
+
+	superseded, err := supersedeStaleSnapshots(ctx, tx)
+	if err != nil {
+		_ = tx.Rollback()
+		return nil, fmt.Errorf("supersede stale snapshots: %w", err)
+	}
+	if superseded > 0 {
+		p.logger.Info("federation-pusher: superseded stale balance snapshots", "count", superseded)
 	}
 
 	now := time.Now()
