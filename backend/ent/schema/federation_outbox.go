@@ -36,7 +36,9 @@ func (FederationOutbox) Fields() []ent.Field {
 		field.String("event_type").MaxLen(64).NotEmpty(),
 		field.String("payload").
 			SchemaType(map[string]string{dialect.Postgres: "text"}),
-		// pending -> in_flight -> delivered | failed. in_flight rows a crashed
+		// pending -> in_flight -> delivered | failed. The pusher marks an
+		// undelivered balance.snapshot superseded once a newer one exists for
+		// the same user. in_flight rows a crashed
 		// pusher left behind are picked back up once next_retry_at elapses.
 		field.String("status").MaxLen(16).Default("pending"),
 		field.Int("attempts").Default(0),

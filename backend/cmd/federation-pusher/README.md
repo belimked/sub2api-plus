@@ -24,12 +24,16 @@ mainland database. Federation-specific settings:
 | `FEDERATION_BATCH_SIZE` | no | `20` | rows claimed per poll |
 | `FEDERATION_MAX_ATTEMPTS` | no | `8` | row marked `failed` after this many tries |
 | `FEDERATION_HTTP_TIMEOUT` | no | `20s` | per-request timeout to the overseas API |
-| `FEDERATION_DELIVERED_RETENTION` | no | `168h` | delivered rows older than this are deleted, checked at most hourly; `0` disables |
+| `FEDERATION_DELIVERED_RETENTION` | no | `168h` | delivered and superseded rows older than this are deleted, checked at most hourly; `0` disables |
 
 ## Behavior
 
 - Upserts by **email**, never by id — `user.id` is a per-database
   auto-increment and the two databases are independent.
+- Delivers only the **newest** `balance.snapshot` per user. Before each poll,
+  undelivered snapshots with a newer non-`failed` one for the same user are
+  marked `superseded` without a network call (a snapshot is the absolute
+  balance). `user.upsert` rows are never coalesced.
 - Sends `Idempotency-Key: federation-outbox-<row id>` on every write to the
   overseas API.
 - Retryable failures (network errors, 429, 5xx) go back to `pending` with an
@@ -39,8 +43,8 @@ mainland database. Federation-specific settings:
   are never retried automatically — `last_error` on the row explains why. A
   human needs to fix the underlying issue and reset `status` back to
   `pending` to retry.
-- Retention: at most once an hour the pusher deletes `delivered` rows whose
-  `updated_at` is older than `FEDERATION_DELIVERED_RETENTION`. `failed` rows
+- Retention: at most once an hour the pusher deletes `delivered` and `superseded`
+  rows whose `updated_at` is older than `FEDERATION_DELIVERED_RETENTION`. `failed` rows
   are never purged — they wait for manual review.
 - The main server writes outbox rows only when `federation.outbox_enabled`
   (`FEDERATION_OUTBOX_ENABLED=true`) is set; enable it on the mainland node

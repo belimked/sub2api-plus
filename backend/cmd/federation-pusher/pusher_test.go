@@ -388,6 +388,7 @@ func TestPusher_PurgesOnlyExpiredDeliveredRows(t *testing.T) {
 		return row.ID
 	}
 	expired := mk("expired@example.com", "delivered", old)
+	expiredSuperseded := mk("superseded@example.com", "superseded", old)
 	recent := mk("recent@example.com", "delivered", now)
 	failed := mk("failed@example.com", "failed", old)
 	pending := mk("pending@example.com", "pending", old)
@@ -396,6 +397,8 @@ func TestPusher_PurgesOnlyExpiredDeliveredRows(t *testing.T) {
 
 	_, err := client.FederationOutbox.Get(ctx, expired)
 	require.True(t, dbent.IsNotFound(err), "delivered row past retention must be purged")
+	_, err = client.FederationOutbox.Get(ctx, expiredSuperseded)
+	require.True(t, dbent.IsNotFound(err), "superseded row past retention must be purged")
 	for _, id := range []int64{recent, failed, pending} {
 		_, err := client.FederationOutbox.Get(ctx, id)
 		require.NoError(t, err, "row %d must survive the purge", id)
